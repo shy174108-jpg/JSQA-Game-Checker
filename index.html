@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>JS.QA | فاحص الألعاب</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#090d18;color:#fff;font-family:Arial,Tahoma,sans-serif;line-height:1.7}main{max-width:900px;margin:35px auto;padding:22px}header,.panel{background:#151f33;border:1px solid #35435b;border-radius:16px;padding:22px;margin:16px 0}h1,h2{color:#e8c77a}p,small{color:#c3cada}label{display:block;margin:14px 0 6px}input{display:block;width:100%;padding:12px;border-radius:8px;background:#090d18;color:white;border:1px solid #53627b}button{border:0;border-radius:8px;padding:12px 22px;background:#8a1538;color:white;font-weight:bold;cursor:pointer;margin-top:18px}.result{padding:12px;border-radius:9px;margin:9px 0;background:#0c1525;border-right:4px solid #74849b}.ok{border-color:#31c48d}.warn{border-color:#e8c77a}.bad{border-color:#f87171}.muted{font-size:13px;color:#98a5b8}code{direction:ltr;display:inline-block;color:#a5e8ff}
+</style></head>
+<body><main>
+<header><h1>🧪 فاحص ألعاب JS.QA</h1><p>فحص ساكن لملفات الموقع. لا يشغّل Firebase ولا يحاكي لاعبين من أجهزة مختلفة.</p></header>
+<section class="panel">
+<label>ملف index.html</label><input id="htmlFile" type="file" accept=".html,text/html">
+<label>ملف script.js</label><input id="jsFile" type="file" accept=".js,text/javascript">
+<label>ملف style.css (اختياري)</label><input id="cssFile" type="file" accept=".css,text/css">
+<button id="run">ابدأ الفحص</button><div id="output" aria-live="polite"></div>
+</section>
+<section class="panel"><h2>ماذا يفحص؟</h2><ul><li>وجود الملفات الأساسية.</li><li>تكرار معرّفات HTML.</li><li>أزرار <code>onclick</code> التي لا يظهر لها تعريف واضح.</li><li>بطاقات <code>openGame()</code> التي لا يظهر لها فرع تشغيل واضح.</li><li>وجود دوال الألعاب الأساسية ومؤشرات المزامنة.</li></ul><p class="muted">هذا فحص نصّي تقريبي؛ قد يعطي تحذيرات كاذبة ولا يثبت أن اللعبة تعمل فعليًا.</p></section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+async function readFile(id){const f=$(id).files[0];return f?await f.text():''}
+function add(type,title,detail){const d=document.createElement('div');d.className='result '+type;d.innerHTML='<strong>'+title+'</strong><div>'+detail+'</div>';$('output').appendChild(d)}
+$('run').onclick=async()=>{
+ $('output').innerHTML='';const html=await readFile('htmlFile'),js=await readFile('jsFile'),css=await readFile('cssFile');
+ if(!html||!js){add('bad','ملفات ناقصة','اختر index.html و script.js أولاً.');return;}
+ add('ok','تم تحميل الملفات','HTML: '+html.length+' حرف، JavaScript: '+js.length+' حرف، CSS: '+(css?css.length+' حرف':'لم يتم اختيار CSS'));
+ const ids=[...html.matchAll(/\bid\s*=\s*["']([^"']+)["']/g)].map(x=>x[1]);const dup=[...new Set(ids.filter((x,i)=>ids.indexOf(x)!==i))];
+ if(dup.length)add('warn','معرّفات HTML مكررة',dup.join('، '));else add('ok','معرّفات HTML','لا يوجد تكرار واضح.');
+ const onclick=[...html.matchAll(/\bonclick\s*=\s*["']\s*([\w$]+)\s*\(/g)].map(x=>x[1]);const missing=[...new Set(onclick.filter(fn=>!new RegExp('(?:function\\s+'+fn+'\\s*\\(|(?:window\\.)'+fn+'\\s*=)').test(js)))];
+ if(missing.length)add('warn','أزرار تحتاج مراجعة','لم يظهر تعريف واضح لهذه الدوال: '+missing.join('، '));else add('ok','أزرار HTML','كل دوال onclick لها تعريف نصّي ظاهر.');
+ const games=[...html.matchAll(/openGame\(\s*["']([^"']+)["']/g)].map(x=>x[1]);const unique=[...new Set(games)];const branchMissing=unique.filter(g=>!new RegExp("game\\s*===\\s*['\\\"]"+g+"['\\\"]").test(js));
+ if(branchMissing.length)add('warn','بطاقات ألعاب تحتاج مراجعة','لم يظهر فرع مباشر في openGame لهذه الألعاب: '+branchMissing.join('، '));else add('ok','بطاقات الألعاب','كل الألعاب لها فرع مباشر ظاهر في openGame.');
+ const checks=[['createRoom','إنشاء الغرفة'],['joinRoom','الانضمام'],['syncGameChoice','مزامنة اختيار اللعبة'],['startMafiaGame','بدء المافيا'],['resolveMafiaNight','حسم الليل'],['resolveMafiaVote','حسم التصويت'],['startXO','XO'],['startSinJeem','سين جيم'],['startWords','تحدي الكلمات'],['startQuestions','تحدي الأسئلة']];
+ checks.forEach(([fn,label])=>add(js.includes(fn)?'ok':'bad',label,js.includes(fn)?'وجدنا الدالة/الاسم في script.js.':'لم نجد الاسم في script.js.'));
+ if(js.includes('getPlayzoneRoomCode')&&js.includes('setPlayzoneRoomCode'))add('ok','معالجة رمز الغرفة','وجدنا دوال توحيد والتحقق من رمز الغرفة.');else add('warn','رمز الغرفة','لم نجد دوال الحماية المتوقعة.');
+ if(css)add('ok','ملف CSS','تم تحميل ملف التنسيق.');else add('warn','ملف CSS','لم يتم اختياره؛ تخطينا فحص التنسيق.');
+ add('warn','حدود الفحص','لا يمكن لهذا الملف التأكد من قواعد Firebase أو عمل الصوت والميكروفون أو اللعب الجماعي بين أجهزة مختلفة. افتح الموقع واختبره عمليًا بعد النشر.');
+};
+</script></body></html>
